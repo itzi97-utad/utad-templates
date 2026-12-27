@@ -17,7 +17,7 @@
 //  dependency and compiles anywhere Typst itself runs.
 // ============================================================
 
-#import "utad.typ": utad-navy, utad-blue, muted, hairline, callbg, headingfont, sansfont
+#import "utad.typ": utad-navy, utad-blue, ink, muted, hairline, callbg, headingfont, sansfont
 // evolution-chain moved to the base module (utad.typ) so the compact
 // assignment format can use it without pulling in the report extras. Re-
 // exported here so existing `#import "utad-report.typ": evolution-chain`
@@ -96,6 +96,23 @@
 // the inter-row whitespace. Omit `links` for a plain timeline.
 // row-height / label-width / label-size / day-label-size let you scale the
 // chart up for a slide or poster (the document defaults suit a report page).
+//
+// labels: optional column-header labels, one per slot, replacing the default
+// 1..N numbers -- e.g. labels: ("Sep", "Oct", "Nov") for a chart counted in
+// MONTHS rather than days (set total-days to the number of months, and give
+// each row's start/end as 1-based month slots). Same idea as the LaTeX
+// `utadtimeline[...]` optional argument. Slots without a label stay blank.
+// With words instead of numbers you will usually want a larger
+// day-label-size (7-8pt).
+// groups: optional second header row ABOVE the labels, an array of
+// (label, span) pairs that together cover the slots -- e.g.
+// groups: (("2026", 4), ("2027", 6)) to bracket the months by year.
+// A row may carry an optional 5th element, a short NOTE drawn centred on its
+// bar (white on "done", ink on "planned"; ignored for milestones), e.g.
+// ([Rollout], 2, 7, "planned", [end date open]). note-size sets its size.
+// link-stub: how far a link leads out of / into a bar, as a fraction of one
+// slot (default 0.55, right for day-wide slots). On a month-based chart the
+// slots are wide, so a smaller value such as 0.25 keeps the arrows compact.
 #let timeline(
   total-days: 31,
   chart-width: 100%,
@@ -105,6 +122,10 @@
   label-width: 4.4cm,
   label-size: 8pt,
   day-label-size: 5pt,
+  labels: none,
+  groups: none,
+  note-size: none,
+  link-stub: 0.55,
 ) = {
   let row-h = row-height
   let bar-frac = 0.62          // bar height as a fraction of the row band
@@ -117,7 +138,8 @@
   // geometry of a row's bar, in the chart's coordinate space (x as a % of
   // the chart width, y in absolute length)
   let geo(j) = {
-    let (label, start, end, style) = rows.at(j)
+    let r = rows.at(j)
+    let (start, end, style) = (r.at(1), r.at(2), r.at(3))
     (
       x0: (start - 1) * day-w * 100%,
       w: calc.max(end - start + 1, 1) * day-w * 100%,
@@ -128,7 +150,7 @@
 
   // ---- dependency-arrow geometry ----
   let link-color = utad-blue
-  let stub = 0.55 * day-w * 100%   // horizontal lead-out / lead-in
+  let stub = link-stub * day-w * 100%   // horizontal lead-out / lead-in
   // arrowhead + line thickness scale with the row height, so links stay
   // legible when the chart is enlarged for a slide (tiny on a report page,
   // chunky on a deck).
@@ -141,13 +163,23 @@
     let sy = a.yc
     let tx = b.x0
     let ty = b.yc
+    // a milestone is a 0.22cm square turned 45deg, so its left/right corners
+    // sit half a diagonal from its centre: links stop at the LEFT corner of a
+    // milestone successor and leave from the RIGHT corner of a milestone
+    // predecessor, instead of running into the middle of the diamond
+    let corner = 0.156cm
+    let p0 = (if a.style == "milestone" { sx + corner } else { sx }, sy)
+    let p1 = (if b.style == "milestone" { tx - corner } else { tx }, ty)
     if tx >= sx + stub {
-      ((sx, sy), (sx + stub, sy), (sx + stub, ty), (tx, ty))
+      (p0, (sx + stub, sy), (sx + stub, ty), p1)
     } else {
       // successor starts at/left of predecessor end: route around
-      let my = (sy + ty) / 2
-      ((sx, sy), (sx + stub, sy), (sx + stub, my),
-       (tx - stub, my), (tx - stub, ty), (tx, ty))
+      // run the return leg through the white space right next to the
+      // predecessor's row (for adjacent rows this IS the midpoint, as before;
+      // for rows further apart it no longer cuts through a row in between)
+      let my = if ty > sy { sy + row-h / 2 } else { sy - row-h / 2 }
+      (p0, (sx + stub, sy), (sx + stub, my),
+       (tx - stub, my), (tx - stub, ty), p1)
     }
   }
   let draw-poly(pts, stroke) = {
@@ -160,13 +192,30 @@
   // rows below it can land on different pages if the chart falls near a
   // page boundary. Forcing the whole chart to move to the next page as one
   // unit is the correct trade-off -- it's a single diagram, not a table.
+  // header text for slot d (1-based): a custom label if given, else d
+  let slot-label(d) = if labels == none { [#d] } else if d - 1 < labels.len() { labels.at(d - 1) } else { [] }
+  let n-size = if note-size == none { label-size * 0.85 } else { note-size }
+
   block(width: chart-width, breakable: false, {
     // ---- Day-number header row (sits just above the bars) ----
     grid(
       columns: (label-col, 1fr),
       column-gutter: 6pt,
       [],
-      box(width: 100%, height: day-label-size * 1.35, {
+      box(width: 100%, height: day-label-size * (if groups == none { 1.35 } else { 3.2 }), {
+        // optional group row (e.g. years above months), along the top edge
+        if groups != none {
+          let at = 0
+          for g in groups {
+            let (g-label, span) = g
+            place(dx: at * day-w * 100%, top,
+              box(width: span * day-w * 100%, inset: (x: 1.5pt),
+                stack(spacing: 1.5pt,
+                  align(center, text(size: day-label-size, weight: 700, fill: utad-navy)[#g-label]),
+                  line(length: 100%, stroke: 0.5pt + utad-navy))))
+            at += span
+          }
+        }
         // each number CENTERED over its day slot [(d-1), d], so it sits
         // midway between the two boundary gridlines -- matching the LaTeX
         // gantt's `\gantttitlelist` (numbers centred in the slot, grid at
@@ -174,7 +223,7 @@
         for d in range(1, total-days + 1) {
           place(dx: (d - 1) * day-w * 100%, bottom,
             box(width: day-w * 100%,
-              align(center, text(size: day-label-size, fill: muted)[#d])))
+              align(center, text(size: day-label-size, fill: muted, slot-label(d)))))
         }
       }),
     )
@@ -217,6 +266,16 @@
           // stop the line a hair short so the solid arrowhead sits on the edge
           place(dx: last.at(0) - ah, dy: last.at(1) - ah * 0.62,
             polygon(fill: link-color, (0cm, 0cm), (ah, ah * 0.62), (0cm, ah * 1.24)))
+        }
+        // optional bar notes, drawn last so they stay legible over arrows
+        for (i, r) in rows.enumerate() {
+          if r.len() > 4 and r.at(4) != none and r.at(3) != "milestone" {
+            let g = geo(i)
+            place(dx: g.x0, dy: row-h * i,
+              box(width: g.w, height: row-h, clip: true,
+                align(center + horizon, text(size: n-size,
+                  fill: if g.style == "done" { white } else { ink }, r.at(4)))))
+          }
         }
       }),
     )

@@ -33,6 +33,24 @@ project aims to follow [Semantic Versioning](https://semver.org/).
   optional first argument for cosmetic column labels, e.g.
   `\begin{utadtimeline}[1,2,3,6,7,8]{6}` to show only working days with
   weekends skipped. Default behaviour (1..N) unchanged.
+- **Month-based timelines** (Typst): `timeline()` gained `labels:` (custom
+  column-header labels replacing 1..N, e.g. month names; parity with the
+  LaTeX optional argument above), `groups:` (an optional second header row of
+  `(label, span)` pairs above the labels, e.g. years over months) and an
+  optional fifth row element, a short note drawn centred on the bar
+  (`note-size:` sets its size). Notes are drawn last so they stay legible
+  over dependency arrows. Calls without the new arguments render exactly as
+  before. First used in the one-page TFG proposal's calendar.
+- **Link return leg stays in the white space** (Typst): when a successor
+  starts at (or before) its predecessor's end, the link loops back right,
+  down, left, down, right. The left-going leg now runs in the gap directly
+  under the predecessor's row instead of at the vertical midpoint, so a link
+  that skips a row no longer cuts through the row in between. Links between
+  adjacent rows render exactly as before.
+- **`link-stub`** (Typst): `timeline()` takes `link-stub:`, how far a link
+  leads out of and into a bar, as a fraction of one slot. Default `0.55`
+  (unchanged, right for day-wide slots); on a month-based chart the slots are
+  wide, so `0.25` keeps the arrows compact.
 
 - **PDF metadata** (both): documents now carry a real title/author. LaTeX
   wires `\utadTitle` / `\utadAuthorName` / `\utadSubject` into `pdftitle` /
@@ -123,6 +141,11 @@ project aims to follow [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Links into and out of milestones** (Typst): a `timeline()` link used
+  to run to the CENTRE of a milestone diamond, so its white casing and
+  arrowhead showed as an artifact inside the marker. Links now stop at the
+  diamond's left corner (and leave from the right corner when the milestone
+  is the predecessor).
 - **LaTeX table-of-contents entries are now clickable links.** The package
   set `linktoc=none` to protect the tocloft palette; it now uses
   `linktoc=all` and scopes `linkcolor=.` to `\utadcontents`, so the contents

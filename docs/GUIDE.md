@@ -405,6 +405,27 @@ arrows.
 ), links: ((0, 2),))
 ```
 
+For a chart counted in **months** (or any other unit), pass `labels:` to
+replace the 1..N header numbers, and optionally `groups:` for a second header
+row above them (e.g. years). A row can also carry a fifth element, a short
+note drawn centred on its bar:
+
+```typ
+#timeline(total-days: 10, day-label-size: 7.5pt,
+  labels: ("Sep", "Oct", "Nov", "Dec", "Jan", "Feb", "Mar", "Apr", "May", "Jun"),
+  groups: (("2026", 4), ("2027", 6)),
+  rows: (
+    ("Baseline", 1, 2, "done"),
+    ("Rollout", 2, 7, "planned", [end date open]),
+    ("Hand-in", 10, 10, "milestone"),
+  ))
+```
+
+`total-days` is then the number of slots (months), and each row's start/end
+are 1-based slot numbers. Without `labels` / `groups` the chart
+is unchanged. Month slots are wide, so pass `link-stub: 0.25` (default `0.55`)
+to keep the dependency arrows compact.
+
 ### Org chart / tree
 
 A hierarchical tree (organisation, placement, taxonomy, architecture). Three
